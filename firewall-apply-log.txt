@@ -1,0 +1,174 @@
+=== Inicio: 2026-12-22T13:52:17-03:00 ===
+=== Estado inicial ===
+iptables v1.8.13 (nf_tables)
+ip6tables v1.8.13 (nf_tables)
+iptables
+  - ip6tables:/usr/bin/xtables-legacy-multi
+  - ip6tables-restore:/usr/bin/xtables-legacy-multi
+  - ip6tables-save:/usr/bin/xtables-legacy-multi
+  - iptables:/usr/bin/xtables-legacy-multi
+  - iptables-restore:/usr/bin/xtables-legacy-multi
+  - iptables-save:/usr/bin/xtables-legacy-multi
+=== 1. Backup dos arquivos de regras ===
+backup IPv4: /etc/iptables/iptables.rules.bak-20261222-135217
+backup IPv6: /etc/iptables/ip6tables.rules.bak-20261222-135217
+=== 2. Gerando rulesets ajustados ===
+Ajustes aplicados aos arquivos temporarios:
+  IPv4: removera '-i lan -o wan', adicionara icmp type 3 (INPUT e OUTPUT)
+  IPv6: FORWARD ACCEPT -> DROP, OUTPUT reordenada (lo e conntrack primeiro)
+=== 3. Aplicando rulesets atomicamente ===
+=== 4. Persistindo rulesets em /etc/iptables ===
+# Warning: iptables-legacy tables present, use iptables-legacy-save to see them
+# Warning: ip6tables-legacy tables present, use ip6tables-legacy-save to see them
+arquivos atualizados
+=== 5. Alinhando alternativas XBPS (instalar iptables-nft) ===
+1 package will be downloaded:
+
+  iptables-nft-1.8.13_1 
+1 package will be installed:
+
+  iptables-nft-1.8.13_1 
+
+Size to download:              1191B
+Space available on disk:       341GB
+
+
+[*] Downloading packages
+iptables-nft-1.8.13_1.x86_64.xbps.sig2: [512B 100%] 14MB/s ETA: 00m00s
+iptables-nft-1.8.13_1.x86_64.xbps.sig2: 512B [avg rate: 14MB/s]
+iptables-nft-1.8.13_1.x86_64.xbps: [679B 100%] 16MB/s ETA: 00m00s
+iptables-nft-1.8.13_1.x86_64.xbps: 679B [avg rate: 16MB/s]
+iptables-nft-1.8.13_1: verifying RSA signature...
+
+[*] Collecting package files
+iptables-nft-1.8.13_1: collecting files...
+
+[*] Unpacking packages
+iptables-nft-1.8.13_1: unpacking ...
+iptables-nft-1.8.13_1: registered 'iptables' alternatives group
+
+[*] Configuring unpacked packages
+iptables-nft-1.8.13_1: configuring ...
+iptables-nft-1.8.13_1: installed successfully.
+
+1 downloaded, 1 installed, 0 updated, 1 configured, 0 removed, 0 on hold.
+Removing 'iptables' alternatives group symlink: ip6tables
+Removing 'iptables' alternatives group symlink: ip6tables-restore
+Removing 'iptables' alternatives group symlink: ip6tables-save
+Removing 'iptables' alternatives group symlink: iptables
+Removing 'iptables' alternatives group symlink: iptables-restore
+Removing 'iptables' alternatives group symlink: iptables-save
+iptables-nft-1.8.13_1: applying 'iptables' alternatives group
+Creating 'iptables' alternatives group symlink: ip6tables -> /usr/bin/xtables-nft-multi
+Creating 'iptables' alternatives group symlink: ip6tables-restore -> /usr/bin/xtables-nft-multi
+Creating 'iptables' alternatives group symlink: ip6tables-save -> /usr/bin/xtables-nft-multi
+Creating 'iptables' alternatives group symlink: iptables -> /usr/bin/xtables-nft-multi
+Creating 'iptables' alternatives group symlink: iptables-restore -> /usr/bin/xtables-nft-multi
+Creating 'iptables' alternatives group symlink: iptables-save -> /usr/bin/xtables-nft-multi
+alternativa iptables-nft selecionada
+=== 6. Habilitando servico runit /etc/sv/iptables ===
+link criado: /var/service/iptables -> /etc/sv/iptables
+/var/service/nftables permanece desabilitado
+run: iptables: (pid 16712) 1s; run: log: (pid 16711) 1s
+=== 7. Verificacao final ===
+-- versoes --
+iptables v1.8.13 (nf_tables)
+ip6tables v1.8.13 (nf_tables)
+nftables v1.1.5 (Commodore Bullmoose #6)
+-- alternativas --
+iptables
+  - ip6tables:/usr/bin/xtables-legacy-multi
+  - ip6tables-restore:/usr/bin/xtables-legacy-multi
+  - ip6tables-save:/usr/bin/xtables-legacy-multi
+  - iptables:/usr/bin/xtables-legacy-multi
+  - iptables-restore:/usr/bin/xtables-legacy-multi
+  - iptables-save:/usr/bin/xtables-legacy-multi
+-- symlinks --
+lrwxrwxrwx 1 root root 17 Dec 22 13:52 /usr/bin/ip6tables -> xtables-nft-multi
+lrwxrwxrwx 1 root root 17 Dec 22 13:52 /usr/bin/ip6tables-save -> xtables-nft-multi
+lrwxrwxrwx 1 root root 17 Dec 22 13:52 /usr/bin/iptables -> xtables-nft-multi
+lrwxrwxrwx 1 root root 17 Dec 22 13:52 /usr/bin/iptables-save -> xtables-nft-multi
+-- backend legacy (deve permanecer vazio / ACCEPT) --
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+-- tabelas nft --
+table ip6 filter
+table ip6 nat
+table ip filter
+table ip nat
+-- regras IPv4 --
+# Warning: iptables-legacy tables present, use iptables-legacy to see them
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh-list --mask 255.255.255.255 --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh-list --mask 255.255.255.255 --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 80 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 443 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A DOCKER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-BRIDGE -o docker0 -j DOCKER
+-A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-A DOCKER-FORWARD -i docker0 -j ACCEPT
+-- regras IPv6 --
+# Warning: ip6tables-legacy tables present, use ip6tables-legacy to see them
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p ipv6-icmp -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p ipv6-icmp -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-- diff saved vs live (esperado: vazio) --
+# Warning: iptables-legacy tables present, use iptables-legacy-save to see them
+IPv4: arquivo salvo == kernel
+-- fim: 2026-12-22T13:52:22-03:00 --

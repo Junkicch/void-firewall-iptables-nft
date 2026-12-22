@@ -1,0 +1,134 @@
+=== Inicio: 2026-12-22T14:00:20-03:00 ===
+=== Estado inicial ===
+iptables v1.8.13 (nf_tables)
+ip6tables v1.8.13 (nf_tables)
+iptables
+ - iptables-nft (current)
+  - ip6tables:/usr/bin/xtables-nft-multi
+  - ip6tables-restore:/usr/bin/xtables-nft-multi
+  - ip6tables-save:/usr/bin/xtables-nft-multi
+  - iptables:/usr/bin/xtables-nft-multi
+  - iptables-restore:/usr/bin/xtables-nft-multi
+  - iptables-save:/usr/bin/xtables-nft-multi
+ - iptables
+  - ip6tables:/usr/bin/xtables-legacy-multi
+  - ip6tables-restore:/usr/bin/xtables-legacy-multi
+  - ip6tables-save:/usr/bin/xtables-legacy-multi
+  - iptables:/usr/bin/xtables-legacy-multi
+  - iptables-restore:/usr/bin/xtables-legacy-multi
+  - iptables-save:/usr/bin/xtables-legacy-multi
+run: iptables: (pid 16712) 479s; run: log: (pid 16711) 479s
+=== 1. Backup dos rulesets atuais ===
+backup IPv4: /etc/iptables/iptables.rules.bak-20261222-140020
+backup IPv6: /etc/iptables/ip6tables.rules.bak-20261222-140020
+=== 2. Gerando rulesets ajustados ===
+Ajustes:
+  IPv4 OUTPUT: DNS (UDP/TCP 53) restrito a 1.1.1.1 e 8.8.8.8
+  IPv6 OUTPUT: DNS (UDP/TCP 53) restrito a 2606:4700:4700::1111 e 2001:4860:4860::8888
+  IPv4 DOCKER-USER: conntrack ACCEPT; docker0 -> wlp0s20f3 ACCEPT; !docker0 -> docker0 DROP; RETURN
+  rp_filter: mantido em 0 (sem alteracao de sysctl)
+=== 3. Aplicando rulesets atomicamente ===
+=== 4. Persistindo rulesets ===
+# Warning: iptables-legacy tables present, use iptables-legacy-save to see them
+# Warning: ip6tables-legacy tables present, use ip6tables-legacy-save to see them
+=== 5. Verificacao final ===
+-- sysctl rp_filter --
+net.ipv4.conf.all.rp_filter = 0
+-- servico --
+run: iptables: (pid 16712) 479s; run: log: (pid 16711) 479s
+-- alternativas --
+iptables
+ - iptables-nft (current)
+  - ip6tables:/usr/bin/xtables-nft-multi
+  - ip6tables-restore:/usr/bin/xtables-nft-multi
+  - ip6tables-save:/usr/bin/xtables-nft-multi
+  - iptables:/usr/bin/xtables-nft-multi
+  - iptables-restore:/usr/bin/xtables-nft-multi
+  - iptables-save:/usr/bin/xtables-nft-multi
+ - iptables
+  - ip6tables:/usr/bin/xtables-legacy-multi
+  - ip6tables-restore:/usr/bin/xtables-legacy-multi
+  - ip6tables-save:/usr/bin/xtables-legacy-multi
+  - iptables:/usr/bin/xtables-legacy-multi
+  - iptables-restore:/usr/bin/xtables-legacy-multi
+  - iptables-save:/usr/bin/xtables-legacy-multi
+-- regras IPv4 --
+# Warning: iptables-legacy tables present, use iptables-legacy to see them
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh-list --mask 255.255.255.255 --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh-list --mask 255.255.255.255 --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 80 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 443 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A DOCKER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-BRIDGE -o docker0 -j DOCKER
+-A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-A DOCKER-FORWARD -i docker0 -j ACCEPT
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-USER -i docker0 -o wlp0s20f3 -j ACCEPT
+-A DOCKER-USER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-USER -j RETURN
+-- regras IPv6 --
+# Warning: ip6tables-legacy tables present, use ip6tables-legacy to see them
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p ipv6-icmp -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p ipv6-icmp -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-- diff saved vs live (esperado: vazio) --
+# Warning: iptables-legacy tables present, use iptables-legacy-save to see them
+IPv4: arquivo salvo == kernel
+-- fim: 2026-12-22T14:00:20-03:00 --
