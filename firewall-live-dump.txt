@@ -508,3 +508,13 @@ COMMIT
 net.ipv4.ip_forward = 1
 net.ipv6.conf.all.forwarding = 0
 net.ipv4.conf.all.rp_filter = 0
+
+=== Nota de documentacao (2026-12-22T14:40-03:00) — NAO e captura ao vivo ===
+Acima permanece o baseline integral de 2026-12-22T14:00:54-03:00 (sem regras do app P2P).
+A configuracao de abertura dinamica de portas para o app P2P no host (porta 22692 TCP/UDP,
+IPv4 e IPv6, apenas durante a execucao) esta documentada em README.md, secao 12, e
+registrada em firewall-p2p-setup-log.txt. As regras dinamicas nao foram aplicadas nem
+capturadas ao vivo nesta atualizacao: dependem da autenticacao do usuario no primeiro
+lancamento pelo XFCE. O estado com o app P2P aberto foi capturado separadamente em
+firewall-live-dump-p2p-active.txt (2026-12-22T16:10:11-03:00), preservando este
+arquivo como baseline de 14:00:54.

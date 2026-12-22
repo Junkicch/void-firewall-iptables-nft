@@ -1,9 +1,10 @@
 # Documentação do Firewall
 
-> **Estado atual (pós-ajustes):** 2026-12-22 14:00:54 `-03:00`
+> **Estado atual (pós-ajustes):** 2026-12-22 14:00:54 `-03:00` (baseline capturado; regras persistidas inalteradas desde então)
+> **Documentação atualizada:** 2026-12-22 16:10 `-03:00` (inclui [§12](#12-abertura-dinâmica-de-portas-para-o-app-p2p-host))
 > **Captura inicial (antes dos ajustes):** 2026-12-22 13:43:23 `-03:00`
-> **Escopo:** regras ativas no kernel (IPv4 e IPv6), arquivos de persistência, tradução `iptables` → `nftables`, configuração do backend `iptables-nft` e alterações aplicadas em 22/12.
-> **Fontes de evidência:** [`firewall-live-dump.txt`](firewall-live-dump.txt) (dump somente leitura final, 14:00:54), [`firewall-apply-log.txt`](firewall-apply-log.txt) (1ª etapa, 13:52:22) e [`firewall-apply-log-2.txt`](firewall-apply-log-2.txt) (2ª etapa, 14:00:20).
+> **Escopo:** regras ativas no kernel (IPv4 e IPv6), arquivos de persistência, tradução `iptables` → `nftables`, configuração do backend `iptables-nft`, alterações aplicadas em 22/12 e configuração de abertura dinâmica de portas para o app P2P no host.
+> **Fontes de evidência:** [`firewall-live-dump.txt`](firewall-live-dump.txt) (baseline final, 14:00:54), [`firewall-apply-log.txt`](firewall-apply-log.txt) (1ª etapa, 13:52:22), [`firewall-apply-log-2.txt`](firewall-apply-log-2.txt) (2ª etapa, 14:00:20), [`firewall-p2p-setup-log.txt`](firewall-p2p-setup-log.txt) (configuração do launcher dinâmico) e [`firewall-live-dump-p2p-active.txt`](firewall-live-dump-p2p-active.txt) (dump ao vivo com o app P2P aberto, 16:10:11, contendo as regras dinâmicas ativas).
 
 ---
 
@@ -380,9 +381,79 @@ Itens observados no estado atual, **não alterados**:
 ## 11. Sugestões restantes (não aplicadas)
 
 - Restringir HTTP/HTTPS/SSH/NTP de `OUTPUT` por interface (`-o wlp0s20f3`), destino ou usuário/grupo (`-m owner`), preservando acesso do host a containers — não aplicado para não afetar bridges customizadas do Docker nem mudanças de rede.
+- Restringir as regras dinâmicas de saída do app P2P ([§12](#12-abertura-dinâmica-de-portas-para-o-app-p2p-host)) ao UID dedicado do app via `-m owner --uid-owner` (Opção B), em vez de liberar `OUTPUT` novo para todo o host durante a execução — não aplicado; exige rodar o app sob usuário dedicado.
 - Bloquear tráfego de `docker0` para a LAN local (`192.168.0.0/24`) em `DOCKER-USER`, caso containers não precisem acessar o gateway/serviços locais.
 - Reavaliar `rp_filter` (`2` loose) se a topologia de rotas mudar.
 - Caso o volume de tentativas SSH aumente, considerar `hashlimit` nativo ou `fail2ban` (com instalação de pacote adicional e autorização específica).
+
+---
+
+## 12. Abertura dinâmica de portas para o app P2P (host)
+
+O app P2P roda **no host** (fora do Docker) e precisa de:
+
+- **Entrada** na porta fixa `22692` (TCP e UDP — UDP é usado por DHT/µTP);
+- **Saída** para peers/trackers em portas TCP/UDP arbitrárias, além do DNS já permitido ([§3.3](#33-filter--output)) e do ICMPv6 ([§4.3](#43-filter--output)).
+
+Como o modelo é allowlist com `DROP` em `INPUT` e `OUTPUT` (IPv4 e IPv6), essas portas **não ficam abertas permanentemente**. Em vez disso, um wrapper de usuário abre as regras **somente enquanto o app estiver em execução** e as remove ao fechar.
+
+### 12.1 Regras dinâmicas (não persistidas)
+
+Aplicadas com `iptables` e `ip6tables`, sempre por acréscimo (`-A`, preservando a ordem das regras base) e removidas com `-D`:
+
+| Cadeia | Regra | Finalidade |
+| --- | --- | --- |
+| `INPUT` (IPv4 e IPv6) | `-p tcp --dport 22692 -j ACCEPT` | Conexões TCP de entrada de peers |
+| `INPUT` (IPv4 e IPv6) | `-p udp --dport 22692 -j ACCEPT` | DHT/µTP e peers UDP de entrada |
+| `OUTPUT` (IPv4 e IPv6) | `-p tcp -m conntrack --ctstate NEW -j ACCEPT` | Conexões TCP de saída para peers/trackers |
+| `OUTPUT` (IPv4 e IPv6) | `-p udp -m conntrack --ctstate NEW -j ACCEPT` | Consultas UDP a trackers/DHT |
+
+Verificação de idempotência: antes de cada `-A`, o guardião testa `-C` com a mesma regra para não duplicar entradas se já existirem.
+
+**Importante:** essas regras vivem apenas no kernel durante a sessão. Elas **não** são gravadas em `/etc/iptables/iptables.rules` nem `/etc/iptables/ip6tables.rules`, não sobrevivem a reboot e são removidas pelo guardião mesmo que o app encerre de forma anormal.
+
+### 12.2 Arquivos instalados no usuário
+
+| Arquivo | Função |
+| --- | --- |
+| `~/.local/bin/p2p-fw` | Wrapper sem privilégio: dispara o guardião via `pkexec`, aguarda o sinal de prontidão e inicia o app P2P em primeiro plano, repassando `%U` (magnet/torrent). |
+| `~/.local/bin/p2p-fw-guard` | Guardião executado como `root` via `pkexec`: adiciona as 4 regras por família, sinaliza prontidão, monitora o PID do wrapper e executa a limpeza no `EXIT`/`HUP`/`INT`/`TERM`. |
+| `~/.local/share/applications/<id-do-app>.desktop` | Override local do lançador do app P2P no XFCE (cópia do entry do sistema com `Exec` apontando para `~/.local/bin/p2p-fw %U`); mantém ícone, `StartupWMClass`, `MimeType` e traduções. |
+
+> O arquivo `.desktop` mantém o identificador original do aplicativo para que o XFCE e as associações de torrent/magnet continuem funcionando; a documentação deste repositório refere-se a ele apenas como **app P2P**.
+
+### 12.3 Fluxo de execução
+
+1. Usuário abre o app P2P pelo menu do XFCE (ou clica em um link/torrent associado).
+2. O wrapper chama `pkexec ~/.local/bin/p2p-fw-guard 22692 <PID-do-wrapper> <arquivo-de-prontidão>`; o agente `xfce-polkit` solicita a senha de administrador **uma única vez** (ação `org.freedesktop.policykit.exec`, `auth_admin`).
+3. O guardião adiciona as regras de [§12.1](#121-regras-dinâmicas-não-persistidas) em IPv4 e IPv6 e cria o arquivo de sinalização em `/tmp/opencode/`; só então o wrapper inicia o app P2P **como usuário normal** (nunca como root).
+4. Durante a execução, o guardião reafirma as regras a cada segundo (via `-C`, idempotente) e, ao fechar, **só remove as regras se não houver outro guardião do mesmo app ativo** — evitando que o fechamento de uma instância antiga apague as regras de uma nova (corrida observada em dois lançamentos seguidos).
+5. Quando o app fecha, o wrapper termina → o guardião detecta que o PID monitorado não existe mais → remove as regras e encerra. Não há segundo pedido de senha.
+
+Se a autenticação for cancelada ou as regras falharem, o wrapper aborta e **não inicia** o app (evitando rodar sem rede P2P).
+
+### 12.4 Implicações e limitações
+
+- **Exposição durante a execução:** as regras de `OUTPUT` com `ctstate NEW` liberam TCP/UDP para **qualquer destino do host**, não apenas para o processo do app P2P (limitação do iptables: `-m owner` não se aplica a tráfego de entrada e exige usuário dedicado). Fora da janela de execução, o firewall volta exatamente ao baseline de [§3](#3-regras-ipv4-iptables--tabela-ip-filter-e-ip-nat) e [§4](#4-regras-ipv6-ip6tables--tabela-ip6-filter-e-ip6-nat).
+- **Privilégio:** o guardião roda como root por `pkexec`; o arquivo fica em `~/.local/bin` (gravável pelo usuário), o que é aceitável porque o usuário já pertence ao grupo `wheel` ([§8.2](#82-alternativas-xbps-troca-legacy--nft-consolidada)). Para um endurecimento, o guardião pode ser instalado em `/usr/local/bin` com propriedade `root:root`.
+- **Abertura por linha de comando:** iniciar o binário diretamente no terminal não aciona o wrapper; use o lançador do XFCE ou `~/.local/bin/p2p-fw`.
+- **Roteador/UPnP:** a liberação é somente local; encaminhamento de porta no roteador é configuração separada.
+- **Porta:** precisa estar fixa em `22692` nas configurações do app P2P (TCP e UDP) para coincidir com as regras.
+
+### 12.5 Estado da validação
+
+- **Executado e verificado (configuração):** criação/renomeação dos scripts, correção do caminho interno do guardião após a renomeação, `bash -n` (sintaxe OK), override do `.desktop` e `update-desktop-database ~/.local/share/applications` (sem erros). Registro em [`firewall-p2p-setup-log.txt`](firewall-p2p-setup-log.txt).
+- **Validado ao vivo pelo usuário (2026-12-22):** com o app P2P aberto via launcher XFCE, `iptables -S`/`ip6tables -S` mostraram as 4 regras por família (`INPUT` TCP/UDP `22692` e `OUTPUT` TCP/UDP `ctstate NEW`). Após fechar o app, os mesmos filtros não retornaram regras (apenas os avisos conhecidos do backend legacy). O estado com o app aberto foi capturado em [`firewall-live-dump-p2p-active.txt`](firewall-live-dump-p2p-active.txt) (16:10:11, 408 linhas, sem erros de permissão), enquanto [`firewall-live-dump.txt`](firewall-live-dump.txt) e os logs das etapas 1 e 2 permanecem como **baseline de 14:00:54**.
+- **Como conferir após o primeiro lançamento:**
+
+```sh
+sudo iptables -S | grep 22692
+sudo ip6tables -S | grep 22692
+sudo iptables -S OUTPUT | grep 'ctstate NEW'
+sudo ip6tables -S OUTPUT | grep 'ctstate NEW'
+```
+
+E, após fechar o app P2P, os mesmos comandos devem retornar vazio (sem regras residuais).
 
 ---
 

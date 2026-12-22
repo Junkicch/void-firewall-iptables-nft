@@ -132,3 +132,11 @@ iptables
 # Warning: iptables-legacy tables present, use iptables-legacy-save to see them
 IPv4: arquivo salvo == kernel
 -- fim: 2026-12-22T14:00:20-03:00 --
+
+=== Nota de documentacao (2026-12-22T14:40-03:00) ===
+Esta etapa permanece inalterada como evidencia historica (baseline de 14:00:20/14:00:54).
+A abertura dinamica de portas para o app P2P no host e feita por wrapper de usuario
+(regras adicionadas/removidas em tempo de execucao, sem persistir em /etc/iptables/),
+nao por uma nova aplicacao de ruleset. Ver README.md, secao 12, e
+firewall-p2p-setup-log.txt. As regras dinamicas ainda nao foram aplicadas/validadas
+ao vivo (dependem de autenticacao via pkexec no primeiro lancamento pelo XFCE).

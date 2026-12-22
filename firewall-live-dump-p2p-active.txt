@@ -1,0 +1,408 @@
+=== date ===
+2026-12-22T16:10:11-03:00
+=== note ===
+Dump ao vivo com app P2P aberto (regras dinamicas ativas, nao persistidas)
+=== versions ===
+iptables v1.8.13 (nf_tables)
+ip6tables v1.8.13 (nf_tables)
+nftables v1.1.5 (Commodore Bullmoose #6)
+=== alternatives ===
+iptables
+ - iptables-nft (current)
+  - ip6tables:/usr/bin/xtables-nft-multi
+  - ip6tables-restore:/usr/bin/xtables-nft-multi
+  - ip6tables-save:/usr/bin/xtables-nft-multi
+  - iptables:/usr/bin/xtables-nft-multi
+  - iptables-restore:/usr/bin/xtables-nft-multi
+  - iptables-save:/usr/bin/xtables-nft-multi
+ - iptables
+  - ip6tables:/usr/bin/xtables-legacy-multi
+  - ip6tables-restore:/usr/bin/xtables-legacy-multi
+  - ip6tables-save:/usr/bin/xtables-legacy-multi
+  - iptables:/usr/bin/xtables-legacy-multi
+  - iptables-restore:/usr/bin/xtables-legacy-multi
+  - iptables-save:/usr/bin/xtables-legacy-multi
+=== nft list tables ===
+table ip filter
+table ip nat
+table ip6 filter
+table ip6 nat
+=== nft list ruleset ===
+table ip filter {
+	chain INPUT {
+		type filter hook input priority filter; policy drop;
+		iifname "lo" counter packets 10819 bytes 1355765 accept
+		xt match "conntrack" counter packets 981448 bytes 965739986 accept
+		ip protocol icmp xt match "icmp" counter packets 0 bytes 0 accept
+		ip protocol icmp xt match "icmp" counter packets 0 bytes 0 accept
+		tcp dport 22 xt match "conntrack" xt match "recent" counter packets 0 bytes 0
+		tcp dport 22 xt match "conntrack" xt match "recent" counter packets 0 bytes 0 drop
+		tcp dport 22 counter packets 0 bytes 0 accept
+		tcp dport 22692 counter packets 0 bytes 0 accept
+		udp dport 22692 counter packets 0 bytes 0 accept
+	}
+
+	chain FORWARD {
+		type filter hook forward priority filter; policy drop;
+		counter packets 0 bytes 0 jump DOCKER-USER
+		counter packets 0 bytes 0 jump DOCKER-FORWARD
+		xt match "conntrack" counter packets 0 bytes 0 accept
+	}
+
+	chain OUTPUT {
+		type filter hook output priority filter; policy drop;
+		oifname "lo" counter packets 10837 bytes 1356485 accept
+		xt match "conntrack" counter packets 406070 bytes 27784555 accept
+		ip protocol icmp xt match "icmp" counter packets 0 bytes 0 accept
+		ip protocol icmp xt match "icmp" counter packets 0 bytes 0 accept
+		tcp dport 22 counter packets 1 bytes 60 accept
+		tcp dport 80 counter packets 0 bytes 0 accept
+		tcp dport 443 counter packets 191 bytes 11460 accept
+		ip daddr 1.1.1.1 udp dport 53 counter packets 2680 bytes 178341 accept
+		ip daddr 8.8.8.8 udp dport 53 counter packets 4 bytes 234 accept
+		ip daddr 1.1.1.1 tcp dport 53 counter packets 0 bytes 0 accept
+		ip daddr 8.8.8.8 tcp dport 53 counter packets 0 bytes 0 accept
+		udp dport 123 counter packets 0 bytes 0 accept
+		ip protocol tcp xt match "conntrack" counter packets 620 bytes 37200 accept
+		ip protocol udp xt match "conntrack" counter packets 324 bytes 34807 accept
+	}
+
+	chain DOCKER {
+		iifname != "docker0" oifname "docker0" counter packets 0 bytes 0 drop
+	}
+
+	chain DOCKER-BRIDGE {
+		oifname "docker0" counter packets 0 bytes 0 jump DOCKER
+	}
+
+	chain DOCKER-CT {
+		oifname "docker0" xt match "conntrack" counter packets 0 bytes 0 accept
+	}
+
+	chain DOCKER-FORWARD {
+		counter packets 0 bytes 0 jump DOCKER-CT
+		counter packets 0 bytes 0 jump DOCKER-INTERNAL
+		counter packets 0 bytes 0 jump DOCKER-BRIDGE
+		iifname "docker0" counter packets 0 bytes 0 accept
+	}
+
+	chain DOCKER-INTERNAL {
+	}
+
+	chain DOCKER-USER {
+		xt match "conntrack" counter packets 0 bytes 0 accept
+		iifname "docker0" oifname "wlp0s20f3" counter packets 0 bytes 0 accept
+		iifname != "docker0" oifname "docker0" counter packets 0 bytes 0 drop
+		counter packets 0 bytes 0 return
+	}
+}
+table ip nat {
+	chain PREROUTING {
+		type nat hook prerouting priority dstnat; policy accept;
+		xt match "addrtype" counter packets 1221 bytes 405056 jump DOCKER
+	}
+
+	chain INPUT {
+		type nat hook input priority srcnat; policy accept;
+	}
+
+	chain OUTPUT {
+		type nat hook output priority dstnat; policy accept;
+		ip daddr != 127.0.0.0/8 xt match "addrtype" counter packets 0 bytes 0 jump DOCKER
+	}
+
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 172.17.0.0/16 oifname != "docker0" counter packets 0 bytes 0 xt target "MASQUERADE"
+		oifname "wlp0s20f3" counter packets 2479 bytes 209288 xt target "MASQUERADE"
+	}
+
+	chain DOCKER {
+	}
+}
+table ip6 filter {
+	chain INPUT {
+		type filter hook input priority filter; policy drop;
+		iifname "lo" counter packets 41 bytes 8112 accept
+		xt match "conntrack" counter packets 6303056 bytes 5009261613 accept
+		meta l4proto ipv6-icmp counter packets 948 bytes 148584 accept
+		tcp dport 22 xt match "conntrack" xt match "recent" counter packets 0 bytes 0
+		tcp dport 22 xt match "conntrack" xt match "recent" counter packets 0 bytes 0 drop
+		tcp dport 22 counter packets 0 bytes 0 accept
+		tcp dport 22692 counter packets 0 bytes 0 accept
+		udp dport 22692 counter packets 0 bytes 0 accept
+	}
+
+	chain FORWARD {
+		type filter hook forward priority filter; policy drop;
+		counter packets 0 bytes 0 jump DOCKER-USER
+		counter packets 0 bytes 0 jump DOCKER-FORWARD
+	}
+
+	chain OUTPUT {
+		type filter hook output priority filter; policy drop;
+		oifname "lo" counter packets 41 bytes 8112 accept
+		xt match "conntrack" counter packets 779517 bytes 73127022 accept
+		meta l4proto ipv6-icmp counter packets 1750 bytes 179744 accept
+		tcp dport 22 counter packets 0 bytes 0 accept
+		meta l4proto tcp xt match "multiport" counter packets 483 bytes 38640 accept
+		ip6 daddr 2606:4700:4700::1111 udp dport 53 counter packets 0 bytes 0 accept
+		ip6 daddr 2001:4860:4860::8888 udp dport 53 counter packets 0 bytes 0 accept
+		ip6 daddr 2606:4700:4700::1111 tcp dport 53 counter packets 0 bytes 0 accept
+		ip6 daddr 2001:4860:4860::8888 tcp dport 53 counter packets 0 bytes 0 accept
+		udp dport 123 counter packets 0 bytes 0 accept
+		meta l4proto tcp xt match "conntrack" counter packets 0 bytes 0 accept
+		meta l4proto udp xt match "conntrack" counter packets 130 bytes 19265 accept
+	}
+
+	chain DOCKER {
+	}
+
+	chain DOCKER-BRIDGE {
+	}
+
+	chain DOCKER-CT {
+	}
+
+	chain DOCKER-FORWARD {
+		counter packets 0 bytes 0 jump DOCKER-CT
+		counter packets 0 bytes 0 jump DOCKER-INTERNAL
+		counter packets 0 bytes 0 jump DOCKER-BRIDGE
+	}
+
+	chain DOCKER-INTERNAL {
+	}
+
+	chain DOCKER-USER {
+	}
+}
+table ip6 nat {
+	chain PREROUTING {
+		type nat hook prerouting priority dstnat; policy accept;
+		xt match "addrtype" counter packets 50 bytes 7529 jump DOCKER
+	}
+
+	chain INPUT {
+		type nat hook input priority srcnat; policy accept;
+	}
+
+	chain OUTPUT {
+		type nat hook output priority dstnat; policy accept;
+		ip6 daddr != ::1 xt match "addrtype" counter packets 4 bytes 464 jump DOCKER
+	}
+
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+	}
+
+	chain DOCKER {
+	}
+}
+=== iptables -S ===
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh-list --mask 255.255.255.255 --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh-list --mask 255.255.255.255 --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22692 -j ACCEPT
+-A INPUT -p udp -m udp --dport 22692 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 80 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 443 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+-A OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+-A DOCKER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-BRIDGE -o docker0 -j DOCKER
+-A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-A DOCKER-FORWARD -i docker0 -j ACCEPT
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-USER -i docker0 -o wlp0s20f3 -j ACCEPT
+-A DOCKER-USER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-USER -j RETURN
+=== ip6tables -S ===
+-P INPUT DROP
+-P FORWARD DROP
+-P OUTPUT DROP
+-N DOCKER
+-N DOCKER-BRIDGE
+-N DOCKER-CT
+-N DOCKER-FORWARD
+-N DOCKER-INTERNAL
+-N DOCKER-USER
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p ipv6-icmp -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22692 -j ACCEPT
+-A INPUT -p udp -m udp --dport 22692 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p ipv6-icmp -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+-A OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+=== iptables-save ===
+# Generated by iptables-save v1.8.13 (nf_tables) on Tue Dec 22 16:10:11 2026
+*filter
+:INPUT DROP [1904:463256]
+:FORWARD DROP [0:0]
+:OUTPUT DROP [7923:629740]
+:DOCKER - [0:0]
+:DOCKER-BRIDGE - [0:0]
+:DOCKER-CT - [0:0]
+:DOCKER-FORWARD - [0:0]
+:DOCKER-INTERNAL - [0:0]
+:DOCKER-USER - [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A INPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh-list --mask 255.255.255.255 --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh-list --mask 255.255.255.255 --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22692 -j ACCEPT
+-A INPUT -p udp -m udp --dport 22692 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 8 -j ACCEPT
+-A OUTPUT -p icmp -m icmp --icmp-type 3 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 80 -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 443 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 1.1.1.1/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 8.8.8.8/32 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+-A OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+-A DOCKER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-BRIDGE -o docker0 -j DOCKER
+-A DOCKER-CT -o docker0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+-A DOCKER-FORWARD -i docker0 -j ACCEPT
+-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A DOCKER-USER -i docker0 -o wlp0s20f3 -j ACCEPT
+-A DOCKER-USER ! -i docker0 -o docker0 -j DROP
+-A DOCKER-USER -j RETURN
+COMMIT
+# Completed on Tue Dec 22 16:10:11 2026
+# Generated by iptables-save v1.8.13 (nf_tables) on Tue Dec 22 16:10:11 2026
+*nat
+:PREROUTING ACCEPT [1846:455651]
+:INPUT ACCEPT [1:132]
+:OUTPUT ACCEPT [10781:846175]
+:POSTROUTING ACCEPT [843:52305]
+:DOCKER - [0:0]
+-A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER
+-A OUTPUT ! -d 127.0.0.0/8 -m addrtype --dst-type LOCAL -j DOCKER
+-A POSTROUTING -s 172.17.0.0/16 ! -o docker0 -j MASQUERADE
+-A POSTROUTING -o wlp0s20f3 -j MASQUERADE
+COMMIT
+# Completed on Tue Dec 22 16:10:11 2026
+=== ip6tables-save ===
+# Generated by ip6tables-save v1.8.13 (nf_tables) on Tue Dec 22 16:10:11 2026
+*filter
+:INPUT DROP [78:12858]
+:FORWARD DROP [0:0]
+:OUTPUT DROP [4789:570063]
+:DOCKER - [0:0]
+:DOCKER-BRIDGE - [0:0]
+:DOCKER-CT - [0:0]
+:DOCKER-FORWARD - [0:0]
+:DOCKER-INTERNAL - [0:0]
+:DOCKER-USER - [0:0]
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p ipv6-icmp -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --set --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource
+-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 60 --hitcount 4 --name ssh6-list --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j DROP
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22692 -j ACCEPT
+-A INPUT -p udp -m udp --dport 22692 -j ACCEPT
+-A FORWARD -j DOCKER-USER
+-A FORWARD -j DOCKER-FORWARD
+-A OUTPUT -o lo -j ACCEPT
+-A OUTPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A OUTPUT -p ipv6-icmp -j ACCEPT
+-A OUTPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A OUTPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p udp -m udp --dport 53 -j ACCEPT
+-A OUTPUT -d 2606:4700:4700::1111/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -d 2001:4860:4860::8888/128 -p tcp -m tcp --dport 53 -j ACCEPT
+-A OUTPUT -p udp -m udp --dport 123 -j ACCEPT
+-A OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+-A OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+-A DOCKER-FORWARD -j DOCKER-CT
+-A DOCKER-FORWARD -j DOCKER-INTERNAL
+-A DOCKER-FORWARD -j DOCKER-BRIDGE
+COMMIT
+# Completed on Tue Dec 22 16:10:11 2026
+# Generated by ip6tables-save v1.8.13 (nf_tables) on Tue Dec 22 16:10:11 2026
+*nat
+:PREROUTING ACCEPT [50:7529]
+:INPUT ACCEPT [2:267]
+:OUTPUT ACCEPT [5655:713040]
+:POSTROUTING ACCEPT [1082:172310]
+:DOCKER - [0:0]
+-A PREROUTING -m addrtype --dst-type LOCAL -j DOCKER
+-A OUTPUT ! -d ::1/128 -m addrtype --dst-type LOCAL -j DOCKER
+COMMIT
+# Completed on Tue Dec 22 16:10:11 2026
+=== iptables-legacy -S ===
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+=== ip6tables-legacy -S ===
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+=== sysctl ===
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 0
+net.ipv4.conf.all.rp_filter = 0

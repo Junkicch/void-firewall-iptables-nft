@@ -1,0 +1,73 @@
+=== Inicio: 2026-12-22T14:40:18-03:00 ===
+=== Escopo ===
+Configuracao de abertura dinamica de portas para o app P2P no host (ver README, secao 12).
+Nao altera /etc/iptables/*.rules nem as regras ativas capturadas as 14:00:54.
+=== Estado inicial verificado ===
+app P2P no host                  -> presente, lancavel pelo XFCE
+entry do sistema                 -> Exec=<binario-do-app> %U
+sudo -n true                     -> senha exigida (exit 1); grupos: wheel
+/usr/bin/pkexec                  -> presente (pkexec version 127)
+xfce-polkit                      -> ativo na sessao XFCE (pid 1576)
+polkitd                          -> ativo (pid 1068)
+org.freedesktop.policykit.exec   -> auth_admin (implicit any/inactive/active)
+=== 1. Scripts instalados em ~/.local/bin ===
+p2p-fw        (wrapper do usuario)
+p2p-fw-guard  (guardiao root via pkexec)
+Permissoes: -rwxr-xr-x junker:junker
+Validacao: bash -n ~/.local/bin/p2p-fw ~/.local/bin/p2p-fw-guard -> sintaxe OK
+=== 2. Regras dinamicas definidas (NAO APLICADAS nesta sessao) ===
+Porta de entrada do app P2P: 22692 (TCP e UDP), IPv4 e IPv6
+Por familia (iptables e ip6tables), com -C antes de -A e limpeza com -D:
+  INPUT  -p tcp --dport 22692 -j ACCEPT
+  INPUT  -p udp --dport 22692 -j ACCEPT
+  OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+  OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+=== 3. Launcher XFCE ===
+~/.local/share/applications/<id-do-app>.desktop
+  Exec=/home/junker/.local/bin/p2p-fw %U
+  demais chaves preservadas (Name, Icon, MimeType, StartupWMClass, traducoes)
+update-desktop-database ~/.local/share/applications -> exit 0
+=== 4. Correcao pos-renomeacao (2026-12-22T14:45-03:00) ===
+Ao testar o lancador, pkexec reportou "No such file or directory" para o
+caminho antigo do guardiao.
+Causa: apos renomear os scripts para p2p-fw / p2p-fw-guard, a variavel GUARD do
+wrapper e as mensagens de erro ainda apontavam para os nomes antigos.
+Correcao aplicada: GUARD="$SCRIPT_DIR/p2p-fw-guard", mensagens padronizadas para
+"app P2P" e cabecalho do guardiao atualizado; bash -n -> sintaxe OK; arquivo do
+guardiao executavel confirmado. Regras dinamicas continuam NAO aplicadas (aguardam
+autenticacao via pkexec no primeiro lancamento).
+=== 5. Validacao executada vs pendente ===
+Executado e verificado:
+  - sintaxe dos dois scripts (bash -n)
+  - permissao de execucao (+x)
+  - linha Exec do .desktop e atualizacao do banco de desktop
+  - ausencia de referencia ao nome do app nos arquivos de documentacao do repo
+Validado ao vivo pelo usuario (2026-12-22):
+  - app P2P aberto pelo launcher XFCE (autenticacao pkexec concluida)
+  - iptables -S / ip6tables -S com o app aberto mostraram:
+      INPUT  -p tcp --dport 22692 -j ACCEPT
+      INPUT  -p udp --dport 22692 -j ACCEPT
+      OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+      OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+    (presentes em IPv4 e IPv6)
+  - apos fechar o app, os mesmos filtros nao retornaram regras (somente os
+    avisos conhecidos do backend legacy)
+=== 6. Correcao de corrida entre instancias e captura ao vivo (2026-12-22T16:10-03:00) ===
+Observacao: dois lancamentos seguidos (15:45:04 e 15:45:16) fizeram o guardiao
+da 1a instancia remover as regras compartilhadas apos a 2a instancia tê-las
+adicionado; o app permaneceu aberto sem as regras (dump de 15:48:20 sem 22692).
+Correcao aplicada em p2p-fw-guard:
+  - reafirmacao das regras a cada iteracao do loop de monitoramento (via -C)
+  - funcao other_guard_running(): o EXIT so remove regras se nao existir outro
+    guardiao ativo para a mesma porta
+Validacao apos fechar e reabrir uma unica vez:
+  - firewall-live-dump-p2p-active.txt (2026-12-22T16:10:11-03:00, 408 linhas,
+    0 erros de permissao) contem, em nft list ruleset, iptables -S, ip6tables -S,
+    iptables-save e ip6tables-save:
+      INPUT  -p tcp --dport 22692 -j ACCEPT
+      INPUT  -p udp --dport 22692 -j ACCEPT
+      OUTPUT -p tcp -m conntrack --ctstate NEW -j ACCEPT
+      OUTPUT -p udp -m conntrack --ctstate NEW -j ACCEPT
+    (IPv4 e IPv6)
+  - firewall-live-dump.txt permanece intacto como baseline de 14:00:54
+=== Fim: 2026-12-22T16:10:11-03:00 ===
